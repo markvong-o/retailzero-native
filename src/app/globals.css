@@ -1,0 +1,192 @@
+@import "tailwindcss";
+@plugin "tailwindcss-animate";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-brand-tint: var(--brand-tint);
+  --color-brand-ink: var(--brand-ink);
+  --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+}
+
+:root {
+  /* Auth0 primary purple, ink, and warm neutrals */
+  --brand: #4016A0;
+  --brand-tint: #EEE9FB;
+  --brand-ink: #1F0A47;
+
+  --background: #FAFAF7;
+  --foreground: #16131F;
+
+  --card: #FFFFFF;
+  --card-foreground: #16131F;
+  --popover: #FFFFFF;
+  --popover-foreground: #16131F;
+
+  --primary: #4016A0;
+  --primary-foreground: #FFFFFF;
+  --secondary: #F3F1EC;
+  --secondary-foreground: #2A2436;
+
+  --muted: #F3F1EC;
+  --muted-foreground: #6B6679;
+  --accent: #EEE9FB;
+  --accent-foreground: #2A1560;
+
+  --destructive: #C8322A;
+  --destructive-foreground: #FFFFFF;
+
+  --border: rgba(22, 19, 31, 0.08);
+  --input: rgba(22, 19, 31, 0.08);
+  --ring: rgba(64, 22, 160, 0.35);
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+* {
+  border-color: var(--border);
+  box-sizing: border-box;
+}
+
+html, body {
+  height: 100%;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Paper grain: warm, subtly textured editorial surface */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(1200px 600px at 85% -10%, rgba(64, 22, 160, 0.06), transparent 60%),
+    radial-gradient(900px 500px at -10% 90%, rgba(255, 180, 100, 0.08), transparent 55%),
+    linear-gradient(180deg, #FAFAF7 0%, #F4F1EA 100%);
+}
+
+/* Thin ribbon noise for editorial feel */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.035;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+}
+
+/* Buttons feel tactile */
+.btn-press {
+  transition:
+    transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 150ms ease,
+    background-color 150ms ease;
+}
+.btn-press:active {
+  transform: translateY(1px);
+}
+
+/* Chat bubble entrance */
+@keyframes bubble-in {
+  0%   { opacity: 0; transform: translateY(6px) scale(0.98); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.bubble-in { animation: bubble-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+@keyframes type-dot {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40%           { opacity: 1;    transform: translateY(-2px); }
+}
+.type-dot { animation: type-dot 1.2s infinite ease-in-out; }
+
+/* Scrollbar: subtle */
+.scroll-slim::-webkit-scrollbar { width: 6px; height: 6px; }
+.scroll-slim::-webkit-scrollbar-thumb { background: rgba(22,19,31,0.12); border-radius: 999px; }
+.scroll-slim::-webkit-scrollbar-track { background: transparent; }
+
+/* Focus rings: brand-aware */
+:where(button, a, input, textarea, [role="button"]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+/* Elevated editorial card */
+.card-editorial {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 1px 0 rgba(22, 19, 31, 0.02),
+    0 10px 30px -18px rgba(22, 19, 31, 0.18);
+}
+
+/* Inline auth panel: distinct from chat bubbles */
+.auth-gate {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FBF9FF 100%);
+  border: 1px solid rgba(64, 22, 160, 0.14);
+  border-radius: 16px;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.6),
+    0 12px 40px -22px rgba(64, 22, 160, 0.35);
+}
+
+/* Pill */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--muted-foreground);
+}
+
+/* Monospace detail (for technical overlays) */
+.mono-xs {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.01em;
+  color: var(--muted-foreground);
+}
