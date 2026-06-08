@@ -217,6 +217,20 @@ export async function passkeyRegister(user: {
 }
 
 // -------------------- Challenge --------------------
+// SHOWCASE_START: passkey_native_api_call
+/**
+ * Native Passkeys API: request a sign-in challenge.
+ *
+ * POST https://{tenant}/passkey/challenge is the Native Passkeys API endpoint.
+ * Auth0 returns a fresh WebAuthn assertion challenge (`authn_params_public_key`)
+ * plus an `auth_session` token that binds this challenge to the upcoming
+ * /oauth/token redemption. The browser hands authn_params_public_key directly
+ * to navigator.credentials.get(); the auth_session is opaque application state
+ * carried through to verify.
+ *
+ * No Universal Login redirect, no third-party WebAuthn library: the application
+ * owns the ceremony end to end and Auth0 owns credential storage and policy.
+ */
 export async function passkeyChallenge(args?: { organization?: string }) {
   if (DEMO_MODE) {
     const authn_params_public_key: PublicKeyChallengeOptions = {
@@ -230,6 +244,10 @@ export async function passkeyChallenge(args?: { organization?: string }) {
       auth_session: `demo.chl.${b64url(randBytes(12))}`,
     };
   }
+  // POST https://{tenant}/passkey/challenge. The realm scopes the credential
+  // store, organization narrows it to a tenant-of-tenants (B2B), and the
+  // returned auth_session is what /oauth/token will require alongside the
+  // signed authn_response from the browser to mint the session.
   const body: Record<string, unknown> = {
     client_id: AUTH0_CLIENT_ID,
     realm: AUTH0_PASSKEY_REALM,
@@ -240,6 +258,7 @@ export async function passkeyChallenge(args?: { organization?: string }) {
     auth_session: string;
   }>("/passkey/challenge", body, "passkey/challenge failed");
 }
+// SHOWCASE_END: passkey_native_api_call
 
 // -------------------- Verify (token exchange) --------------------
 export async function passkeyVerify(args: {
@@ -258,6 +277,9 @@ export async function passkeyVerify(args: {
       expires_in: 3600,
     };
   }
+  // POST https://{tenant}/oauth/token with the WebAuthn grant. Auth0 verifies
+  // the assertion against the credential bound to auth_session, mints an
+  // access_token (and id_token if openid is requested), and returns them here.
   const body: Record<string, unknown> = {
     grant_type: GRANT_WEBAUTHN,
     client_id: AUTH0_CLIENT_ID,

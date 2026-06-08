@@ -4,12 +4,12 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium btn-press disabled:pointer-events-none disabled:opacity-50 [&_svg]:shrink-0 [&_svg]:size-4",
+  "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium btn-press disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed [&_svg]:shrink-0 [&_svg]:size-4",
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground hover:bg-[color:var(--brand-ink)] shadow-[0_1px_0_rgba(255,255,255,0.2)_inset,0_4px_14px_-6px_rgba(64,22,160,0.45)]",
+          "bg-primary text-primary-foreground hover:bg-[color:var(--brand-ink)] shadow-[0_1px_0_rgba(255,255,255,0.2)_inset,0_4px_14px_-6px_rgba(153,33,254,0.45)]",
         destructive:
           "bg-destructive text-destructive-foreground hover:bg-destructive/90",
         outline:
@@ -21,7 +21,7 @@ const buttonVariants = cva(
         link:
           "text-primary underline-offset-4 hover:underline",
         brand:
-          "bg-[color:var(--brand)] text-white hover:bg-[color:var(--brand-ink)] shadow-[0_6px_22px_-10px_rgba(64,22,160,0.55)]",
+          "bg-[color:var(--brand)] text-white hover:bg-[color:var(--brand-ink)] shadow-[0_6px_22px_-10px_rgba(153,33,254,0.55)]",
       },
       size: {
         default: "h-10 px-4 py-2",

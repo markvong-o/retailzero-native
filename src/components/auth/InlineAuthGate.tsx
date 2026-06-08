@@ -35,7 +35,13 @@ type Props = {
     sub: string;
     email?: string;
     name?: string;
+    picture?: string;
     method: AuthMethod;
+    /**
+     * Order IDs the verify route reassigned from the buyer's pre-auth guest
+     * principal. Populated when the user is signing in to claim a guest order.
+     */
+    claimedOrderIds?: string[];
   }) => void;
 };
 
@@ -87,7 +93,7 @@ function PendingForm({
         mode,
         email: email || undefined,
       });
-      onComplete({ ...res.user });
+      onComplete({ ...res.user, claimedOrderIds: res.claimedOrderIds });
     } catch (e) {
       setError(friendlyError(e, { surface: "passkey", mode }));
     } finally {
@@ -126,7 +132,7 @@ function PendingForm({
       });
       const json = await r.json();
       if (!r.ok) throw json;
-      onComplete({ ...json.user });
+      onComplete({ ...json.user, claimedOrderIds: json.claimedOrderIds });
     } catch (e) {
       setError(friendlyError(e, { surface: "passwordless-verify" }));
     } finally {
@@ -303,7 +309,7 @@ function PendingForm({
                 </div>
                 {demoOtp && (
                   <div className="rounded-md border border-dashed border-[color:var(--brand)] bg-white/60 px-3 py-2 text-[11px]">
-                    <span className="text-muted-foreground">Demo code · </span>
+                    <span className="text-muted-foreground">Your code · </span>
                     <span className="font-mono font-semibold text-[color:var(--brand-ink)]">
                       {demoOtp}
                     </span>

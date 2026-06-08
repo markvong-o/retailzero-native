@@ -55,6 +55,7 @@ export async function passwordlessVerify(args: {
   to: string;
   otp: string;
   scope?: string;
+  audience?: string;
 }): Promise<TokenResponse> {
   if (DEMO_MODE) {
     if (args.otp !== "424242") {
@@ -75,7 +76,8 @@ export async function passwordlessVerify(args: {
     otp: args.otp,
     realm: AUTH0_PASSWORDLESS_CONNECTION,
   };
-  if (AUTH0_AUDIENCE) body.audience = AUTH0_AUDIENCE;
+  const audience = args.audience ?? (AUTH0_AUDIENCE || undefined);
+  if (audience) body.audience = audience;
   if (args.scope) body.scope = args.scope;
 
   const r = await fetch(auth0Url("/oauth/token"), {

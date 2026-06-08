@@ -10,7 +10,7 @@ const badgeVariants = cva(
         default: "border-transparent bg-primary text-primary-foreground",
         secondary: "border-transparent bg-secondary text-secondary-foreground",
         outline: "text-foreground border-[color:var(--border)] bg-card",
-        brand: "border-[color:rgba(64,22,160,0.18)] bg-[color:var(--brand-tint)] text-[color:var(--brand-ink)]",
+        brand: "border-[color:rgba(153,33,254,0.18)] bg-[color:var(--brand-tint)] text-[color:var(--brand-ink)]",
         success: "border-transparent bg-emerald-100 text-emerald-900",
         warn: "border-transparent bg-amber-100 text-amber-900",
       },

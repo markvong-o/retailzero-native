@@ -5,6 +5,7 @@
  */
 import { CATALOG, findProduct } from "@/data/catalog";
 import type { Cart, CartItem, Order, Product } from "@/lib/types";
+import { nano } from "@/lib/utils";
 
 type ServerState = {
   carts: Map<string, CartItem[]>;
@@ -82,11 +83,38 @@ export function mergeCart(fromSub: string, toSub: string): Cart {
   return computeCart(dst);
 }
 
+/**
+ * Re-key the commerce-store orders bucket from `fromSub` (typically a guest
+ * ID) onto `toSub`. Each order's `ownerId` and `customerId` are also updated
+ * so support agent / FGA tooling sees a single principal. Returns the claimed
+ * order IDs. Mirrors `reassignOrdersByOwner` in `lib/store/orders.ts`, which
+ * owns the FGA-aware mirror used by the order list endpoint.
+ */
+export function reassignCommerceOrders(
+  fromSub: string,
+  toSub: string
+): string[] {
+  if (fromSub === toSub) return [];
+  const src = state().orders.get(fromSub);
+  if (!src || src.length === 0) return [];
+  const dst = state().orders.get(toSub) ?? [];
+  const reassigned = src.map((o) => ({
+    ...o,
+    ownerId: toSub,
+    customerId: toSub,
+  }));
+  state().orders.set(toSub, [...reassigned, ...dst]);
+  state().orders.delete(fromSub);
+  return reassigned.map((o) => o.id);
+}
+
 export function placeOrder(sub: string): Order {
   const items = state().carts.get(sub) ?? [];
   const cart = computeCart(items);
   const order: Order = {
-    id: "ord_" + Math.random().toString(36).slice(2, 10),
+    id: nano("order"),
+    customerId: sub, // Map to customer for support agent assignments
+    ownerId: sub, // User who placed the order
     placedAt: new Date().toISOString(),
     items,
     totalCents: cart.totalCents,

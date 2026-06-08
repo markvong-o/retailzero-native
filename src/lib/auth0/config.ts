@@ -22,6 +22,42 @@ export const AUTH0_PASSWORDLESS_CONNECTION =
   process.env.AUTH0_PASSWORDLESS_CONNECTION ?? "email";
 export const AUTH0_AUDIENCE = process.env.AUTH0_AUDIENCE ?? "";
 
+/**
+ * My Account API audience. Defaults to `https://${AUTH0_DOMAIN}/me/` per the
+ * Early Access docs. Override only if your tenant exposes the API on a custom
+ * domain. Tokens minted with this audience scope to the calling user's own
+ * resources, so they're safe to surface to the user's browser session.
+ */
+export const AUTH0_MY_ACCOUNT_AUDIENCE =
+  process.env.AUTH0_MY_ACCOUNT_AUDIENCE ??
+  (AUTH0_DOMAIN ? `https://${AUTH0_DOMAIN}/me/` : "");
+
+/**
+ * Scopes requested at sign-in to power the My Profile page. Each maps to a
+ * single capability on the My Account API:
+ *   - read/update/delete/create:me:authentication_methods drive the Passkeys tab
+ *   - read:me:factors drives the Factors tab (MFA enrollment view)
+ *   - read/create/delete:me:connected_accounts drive the Connected Accounts tab
+ * Granting only the minimum scopes the UI needs keeps the access token blast
+ * radius tight even though it lives in the browser-signed JWT.
+ */
+export const MY_ACCOUNT_SCOPES = [
+  "read:me:authentication_methods",
+  "update:me:authentication_methods",
+  "delete:me:authentication_methods",
+  "create:me:authentication_methods",
+  "read:me:factors",
+  "read:me:connected_accounts",
+  "create:me:connected_accounts",
+  "delete:me:connected_accounts",
+] as const;
+
+/**
+ * Scope string sent on /oauth/token. Includes OIDC scopes for id_token claims
+ * (sub, email, name, picture) plus all My Account capabilities listed above.
+ */
+export const SIGNIN_SCOPE = `openid profile email ${MY_ACCOUNT_SCOPES.join(" ")}`;
+
 export const RP_ID = process.env.NEXT_PUBLIC_RP_ID ?? "localhost";
 export const RP_NAME = process.env.NEXT_PUBLIC_RP_NAME ?? "RetailZero";
 export const APP_ORIGIN =

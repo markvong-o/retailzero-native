@@ -129,7 +129,88 @@ export async function runPasskeyCeremony(opts: {
     ok: true;
     user: { sub: string; email?: string; name?: string; method: "passkey" };
     token_preview: { access_token: string; expires_in: number };
+    /**
+     * Order IDs the verify route reassigned from the buyer's pre-auth guest
+     * principal. Empty for users who never built a guest cart, populated when
+     * the user authenticated via a save_order_prompt.
+     */
+    claimedOrderIds?: string[];
   };
+}
+
+/**
+ * In-profile passkey enrollment. Used by the My Profile page to add a new
+ * passkey to the already-authenticated user. Differs from runPasskeyCeremony()
+ * in that it does NOT mint a new session; it only registers a credential
+ * against the current bearer token (held server-side in the session cookie).
+ *
+ *   POST /api/me/authentication-methods/passkey/start  -> options
+ *   navigator.credentials.create(...)                  -> user verifies
+ *   POST /api/me/authentication-methods/passkey/finish -> server confirms
+ */
+export async function enrollPasskeyForCurrentUser() {
+  const isDemo = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
+
+  const startRes = await fetch("/api/me/authentication-methods/passkey/start", {
+    method: "POST",
+  });
+  if (!startRes.ok) throw await readErrorBody(startRes, "Could not start passkey enrollment");
+  const start = await startRes.json();
+  const auth_session: string = start.auth_session;
+  const pkOpts = start.authn_params_public_key;
+
+  let authn_response;
+  if (!isDemo && typeof navigator !== "undefined" && navigator.credentials) {
+    const publicKey: PublicKeyCredentialCreationOptions = {
+      ...pkOpts,
+      challenge: b64urlToBuf(pkOpts.challenge),
+      user: {
+        ...pkOpts.user,
+        id: b64urlToBuf(pkOpts.user.id),
+      },
+    } as PublicKeyCredentialCreationOptions;
+    if (Array.isArray(pkOpts.excludeCredentials)) {
+      publicKey.excludeCredentials = pkOpts.excludeCredentials.map(
+        (c: { id: string; type: "public-key"; transports?: AuthenticatorTransport[] }) => ({
+          ...c,
+          id: b64urlToBuf(c.id),
+        })
+      );
+    }
+    const cred = (await navigator.credentials.create({ publicKey })) as
+      | PublicKeyCredential
+      | null;
+    if (!cred) throw new Error("Passkey create cancelled");
+    authn_response = serializeCredential(cred);
+  } else {
+    authn_response = {
+      id: "demo_cred_" + Math.random().toString(36).slice(2),
+      rawId: "demo_cred_" + Math.random().toString(36).slice(2),
+      type: "public-key" as const,
+      authenticatorAttachment: "platform" as const,
+      response: {
+        clientDataJSON: btoa(
+          JSON.stringify({
+            type: "webauthn.create",
+            challenge: pkOpts.challenge,
+            origin:
+              typeof window !== "undefined"
+                ? window.location.origin
+                : "http://localhost:3000",
+          })
+        ),
+        attestationObject: "demo_attestation",
+      },
+    };
+  }
+
+  const finishRes = await fetch("/api/me/authentication-methods/passkey/finish", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ auth_session, authn_response }),
+  });
+  if (!finishRes.ok) throw await readErrorBody(finishRes, "Could not finish passkey enrollment");
+  return (await finishRes.json()) as { method: { id: string; type: string; name?: string } };
 }
 
 /**

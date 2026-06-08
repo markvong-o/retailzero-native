@@ -1,0 +1,225 @@
+FACTOR ENROLLMENT DESIGN: EXECUTIVE SUMMARY
+
+Files Written
+=============
+
+1. README.md (3.4 KB)
+   - One-page executive summary
+   - Business value proposition tied to operational cost reduction and go-to-market acceleration
+   - Integration points and demo fixtures overview
+
+2. system-design.md (20 KB)
+   - Full component architecture with flow diagrams
+   - API contracts for all 6 routes (TOTP, email, phone start/finish)
+   - 5-stage state machine (choose, collect, ceremony, verify, done)
+   - Visual mockups of each dialog stage
+   - Demo mode fixtures and their characteristics
+   - Error handling strategy
+   - Refresh strategy for list updates after enrollment
+   - In-memory demo store design for persistence
+
+3. adr-001-factor-enrollment-strategy.md (7.4 KB)
+   - Four key architectural decisions with justification
+   - Rationale for each choice (when applicable, alternatives considered and why rejected)
+   - Implementation notes and future scalability considerations
+
+4. implementation-plan.md (38 KB)
+   - 12 detailed tasks organized in 5 phases (A-E)
+   - Each task includes file path, what to add/modify, contract it implements, acceptance criteria
+   - Code snippets for immediate copy-paste implementation
+   - Estimated effort per phase and total
+   - Smoke test walkthrough for QA
+
+Total: ~69 KB of comprehensive architecture and implementation documentation
+
+
+KEY DECISIONS (FLAGGED FOR SIGN-OFF)
+====================================
+
+1. SEPARATE ROUTES PER FACTOR TYPE (vs. polymorphic)
+   - Mirrors existing passkey pattern
+   - /api/me/authentication-methods/{type}/start
+   - /api/me/authentication-methods/{type}/finish
+   Rationale: Clear, focused, self-documenting, easier to test
+
+2. SERVER-SIDE QR CODE GENERATION (vs. client-side)
+   - Uses `qrcode` npm package (~100 KB)
+   - Generates data:image/svg+xml data URLs server-side
+   - Client renders as <img src={barcode_uri} />
+   Rationale: Deterministic, offline-capable, no external CDN dependency, single source of truth
+
+3. NEW FactorEnrollmentDialog COMPONENT (vs. extend InlineAuthGate)
+   - Separate component focused on identity management
+   - Independent lifecycle from auth flows
+   - Easier to test, reason about, and extend in the future
+   Rationale: Separation of concerns; auth and identity-management are different domains
+
+4. IN-MEMORY DEMO STORE KEYED BY USER SUB (vs. client-side state)
+   - Persists enrollments within a session
+   - Isolated per user sub
+   - Matches existing demo pattern (orders.ts, mock-strava.ts)
+   Rationale: Simple, predictable, no external dependencies, aligns with existing architecture
+
+
+IMPLEMENTATION COMPLEXITY
+==========================
+
+Phase A (Backend Routes): Medium
+  - 6 new routes (~50 lines each)
+  - MyAccountClient methods (~15 lines each)
+  - Demo store initialization and integration
+  Complexity driver: Wiring demo store into DEMO_MODE paths (requires passing session to client constructor)
+
+Phase B (Client Helpers): Low
+  - 6 simple fetch wrapper functions
+  - Direct copy of passkey pattern
+
+Phase C (UI Components): High
+  - Complex 5-stage dialog component (~400 lines)
+  - Multiple branches per stage (TOTP vs. Email vs. Phone)
+  - Error handling in each stage
+  Complexity driver: State management, OTP input masking, QR rendering, copy-to-clipboard
+
+Phase D (Refresh Wiring): Low
+  - Callback plumbing to re-fetch lists
+  - State updates
+
+Phase E (Smoke Test): Medium
+  - Manual walkthrough of happy path
+  - Testing all 3 factor types
+  - Error scenarios (invalid email, wrong OTP, etc.)
+  - Persistence verification (refresh page, factor still there)
+
+Total Effort: ~1 week for a senior engineer (3 days UI, 2 days backend, 1-2 days testing/refinement)
+
+
+CONSTRAINTS ENFORCED IN DESIGN
+===============================
+
+1. No em-dashes: All copy and comments use colons, semicolons, or separate sentences
+2. Semi-formal tone: Mirrors demo-guide.md style (marketing + technical blend)
+3. DEMO_MODE indistinguishability: Viewer never sees "demo", "simulated", or "mock" copy
+   - Demo OTP is always "654321" (fixed for demo predictability)
+   - TOTP secret is "DEMOFIXTUREJBSWY3DPEHPK3PXP" (RFC 4648 base32 encoded)
+   - otpauth_uri and barcode_uri are real-looking and scannable
+4. Deterministic fixtures: Same outputs every time within a session (except IDs, which vary per enrollment)
+5. No npm command: Design assumes ./node_modules/.bin/* or node direct execution (due to broken npm shim)
+6. TypeScript-first: All code is type-safe; ./node_modules/.bin/tsc --noEmit must pass
+
+
+ERROR HANDLING STRATEGY
+=======================
+
+Frontend (FactorEnrollmentDialog):
+  - Inline alert banner with icon (amber background, similar to existing ErrorTile)
+  - Offer retry affordance: "Request new code" or "Try another code"
+  - Do not auto-dismiss errors
+  - Surface demo_otp in DEMO_MODE as a gray informational box
+
+Backend (routes + MyAccountClient):
+  - Use existing withMyAccount wrapper (RFC 7807 problem document format)
+  - Validation errors for email format, phone format, OTP length
+  - Duplicate enrollment detection ("already enrolled")
+  - translateMyAccountError() helper catches and rewords errors for end users
+
+Error cases tested in smoke test:
+  - Invalid email format
+  - Invalid phone format (missing country code)
+  - Incorrect OTP (stays in ceremony stage, user can retry)
+  - OTP expired (caught by server validation)
+  - Already enrolled factor (caught at confirmation)
+
+
+TESTING STRATEGY
+================
+
+Unit tests (not in scope of this design, but recommended):
+  - MyAccountClient methods in DEMO_MODE produce expected fixtures
+  - Demo store isolation by user sub
+  - OTP input validation (6 digits, no letters)
+
+Integration tests (not in scope):
+  - Full flow: click "Add factor" -> ceremony -> verify -> success -> refresh page -> factor persists
+  - All 3 factor types
+
+Manual smoke test (in scope, described in Phase E):
+  - Happy path for each factor type
+  - Error scenarios (wrong OTP, invalid input)
+  - Persistence across page refresh
+
+
+DEMO FIXTURES (DETERMINISTIC & VERIFIABLE)
+===========================================
+
+TOTP:
+  id:           auth_method_totp_demo_<timestamp>
+  secret:       DEMOFIXTUREJBSWY3DPEHPK3PXP
+  otpauth_uri:  otpauth://totp/RetailZero:user@example.com?secret=...&issuer=RetailZero&...
+  barcode_uri:  data:image/svg+xml;base64,<QR code SVG>
+  demo_otp:     654321 (always)
+
+Email:
+  id:           auth_method_email_demo_<timestamp>
+  email:        user@example.com (whatever user enters in collect stage)
+  demo_otp:     654321 (always)
+  message:      "Verification code sent. Check your inbox."
+
+Phone:
+  id:           auth_method_phone_demo_<timestamp>
+  phone_number: +<whatever user enters in collect stage>
+  demo_otp:     654321 (always)
+  message:      "Verification code sent via SMS."
+
+In DEMO_MODE, all demo_otp values appear in the dialog in a gray box so the viewer can paste/enter without checking "email" or "SMS". The fact that OTP is visible is acceptable in a demo; it's not a security issue because the demo is not using real Auth0 or real credentials.
+
+
+BUSINESS VALUE RECAP
+====================
+
+For end users:
+  - Self-service factor enrollment reduces support burden (fewer password-reset tickets)
+  - Email fallback prevents account lockout when passkey is lost
+  - Phone support is accessible to users without authenticator app
+
+For AuthO sales/demo:
+  - My Account API becomes a tangible, walkable user surface (not just API docs)
+  - Demonstrates "users self-manage identity directly against Auth0" narrative
+  - Aligns with Auth0's positioning as a comprehensive identity platform
+
+Operational:
+  - Reduces identity operations cost (fewer MFA provisioning requests)
+  - Accelerates go-to-market for tenants adopting Auth0 orchestration
+
+
+NEXT STEPS FOR THE IMPLEMENTER
+===============================
+
+1. Review the 4 design documents (focus on README.md and system-design.md first)
+2. Review adr-001 to understand the architectural decisions and any trade-offs
+3. Use implementation-plan.md as a checklist; tackle tasks in order (A1 -> A2 -> ... -> E1)
+4. For each task, the acceptance criteria define "done"
+5. Run ./node_modules/.bin/tsc --noEmit after each task to verify no TypeScript errors
+6. After all tasks, run the smoke test (Phase E)
+7. Flag any ambiguities or deviations from the spec back to the architect
+
+
+OPEN QUESTIONS / CLARIFICATIONS NEEDED
+=======================================
+
+None at this time. The design is self-contained and specifies all contracts, state machines, and acceptance criteria. The implementer should have everything needed to execute without returning to the architect for clarification.
+
+
+FILE PATHS FOR REFERENCE
+=========================
+
+Design documents:
+  /Users/mark.vong/Desktop/workspace/content/Auth0/a4aa/dev/retailzero-native/docs/architecture/factor-enrollment/README.md
+  /Users/mark.vong/Desktop/workspace/content/Auth0/a4aa/dev/retailzero-native/docs/architecture/factor-enrollment/system-design.md
+  /Users/mark.vong/Desktop/workspace/content/Auth0/a4aa/dev/retailzero-native/docs/architecture/factor-enrollment/adr-001-factor-enrollment-strategy.md
+  /Users/mark.vong/Desktop/workspace/content/Auth0/a4aa/dev/retailzero-native/docs/architecture/factor-enrollment/implementation-plan.md
+
+Existing references (to understand patterns):
+  /Users/mark.vong/Desktop/workspace/content/Auth0/a4aa/dev/retailzero-native/src/app/me/MyProfileClient.tsx (lines 325-438 for PasskeysTab pattern)
+  /Users/mark.vong/Desktop/workspace/content/Auth0/a4aa/dev/retailzero-native/src/lib/auth0/my-account.ts (for MyAccountClient shape)
+  /Users/mark.vong/Desktop/workspace/content/Auth0/a4aa/dev/retailzero-native/src/lib/agent/client-webauthn.ts (for enrollment ceremony pattern)
+  /Users/mark.vong/Desktop/workspace/content/Auth0/a4aa/dev/retailzero-native/src/lib/store/orders.ts (for demo store pattern)

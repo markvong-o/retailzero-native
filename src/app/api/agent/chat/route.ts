@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { handle, resume, greet, type AgentContext } from "@/lib/agent/engine";
+import { handle, resume, greet, type AgentContext, type AgentReply } from "@/lib/agent/engine";
 import { readSession } from "@/lib/auth0/session";
 import { getOrCreateGuestId } from "@/lib/commerce/guest";
 import { findProduct } from "@/data/catalog";
@@ -15,6 +15,8 @@ const schema = z.object({
         .union([
           z.object({ kind: z.literal("add_to_cart"), productId: z.string() }),
           z.object({ kind: z.literal("checkout") }),
+          z.object({ kind: z.literal("confirm_checkout") }),
+          z.object({ kind: z.literal("recommend") }),
         ])
         .optional(),
     })
@@ -48,23 +50,24 @@ export async function POST(req: Request) {
   }
 
   if (parsed.data.mode === "resume") {
-    const r = resume(ctx);
+    const r = await resume(ctx);
     return NextResponse.json(serialize(r));
   }
 
   if (!parsed.data.input)
     return NextResponse.json({ error: "input_required" }, { status: 400 });
 
-  const r = handle(parsed.data.input, ctx);
+  const r = await handle(parsed.data.input, ctx);
   return NextResponse.json(serialize(r));
 }
 
-function serialize(r: ReturnType<typeof handle>) {
+function serialize(r: AgentReply) {
   return {
     messages: r.messages,
     context: {
       lastGridIds: r.context.lastGrid?.map((p) => p.id) ?? [],
       pendingAction: r.context.pendingAction,
     },
+    events: r.events ?? [],
   };
 }

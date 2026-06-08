@@ -2,10 +2,15 @@ import { NextResponse } from "next/server";
 import { decodeJwt } from "jose";
 import { z } from "zod";
 import { Auth0ApiError, passkeyVerify } from "@/lib/auth0/passkeys";
-import { DEMO_MODE } from "@/lib/auth0/config";
+import {
+  AUTH0_MY_ACCOUNT_AUDIENCE,
+  DEMO_MODE,
+  SIGNIN_SCOPE,
+} from "@/lib/auth0/config";
 import { createSession } from "@/lib/auth0/session";
 import { clearGuestId, readGuestId } from "@/lib/commerce/guest";
-import { mergeCart } from "@/lib/commerce/store";
+import { mergeCart, reassignCommerceOrders } from "@/lib/commerce/store";
+import { reassignOrdersByOwner } from "@/lib/store/orders";
 import { nano } from "@/lib/utils";
 
 const schema = z.object({
@@ -36,6 +41,7 @@ type IdTokenClaims = {
   sub?: string;
   email?: string;
   name?: string;
+  picture?: string;
 };
 
 export async function POST(req: Request) {
@@ -55,10 +61,13 @@ export async function POST(req: Request) {
     }
   );
   try {
+    // Request the My Account audience + scopes so the resulting access_token
+    // is usable by the My Profile page without a second token exchange.
     const tokens = await passkeyVerify({
       auth_session: parsed.data.auth_session,
       authn_response: parsed.data.authn_response,
-      scope: "openid profile email",
+      scope: SIGNIN_SCOPE,
+      audience: AUTH0_MY_ACCOUNT_AUDIENCE || undefined,
       organization: parsed.data.organization,
     });
     console.log("[passkey:verify] token exchange ok expires_in=", tokens.expires_in);
@@ -71,6 +80,7 @@ export async function POST(req: Request) {
     let sub: string;
     let email: string | undefined;
     let name: string | undefined;
+    let picture: string | undefined;
     if (!DEMO_MODE && tokens.id_token) {
       const claims = decodeJwt(tokens.id_token) as IdTokenClaims;
       if (!claims.sub) {
@@ -82,24 +92,35 @@ export async function POST(req: Request) {
       sub = claims.sub;
       email = claims.email;
       name = claims.name;
+      picture = claims.picture;
     } else {
       sub = `auth0|${nano("pk")}`;
       email = parsed.data.identity?.email;
       name = parsed.data.identity?.name;
     }
 
-    // Merge any guest cart built before sign-in into the new sub, then drop
-    // the guest cookie so future requests key cart ops directly to the user.
+    // Merge any guest cart built before sign-in into the new sub and reassign
+    // any guest-placed orders to the same principal, then drop the cookie so
+    // future requests key cart and order ops directly to the user. The two
+    // claim helpers operate on the FGA mirror and the commerce-store bucket
+    // independently; both run unconditionally so a user who never built a
+    // guest cart simply gets a no-op.
     const guestId = await readGuestId();
+    let claimedOrderIds: string[] = [];
     if (guestId) {
       mergeCart(guestId, sub);
+      const a = reassignOrdersByOwner(guestId, sub);
+      const b = reassignCommerceOrders(guestId, sub);
+      claimedOrderIds = Array.from(new Set([...a, ...b]));
       await clearGuestId();
     }
     await createSession({
       sub,
       email,
       name,
+      picture,
       method: "passkey",
+      access_token: tokens.access_token,
       at_exp: Math.floor(Date.now() / 1000) + tokens.expires_in,
     });
     return NextResponse.json({
@@ -109,7 +130,8 @@ export async function POST(req: Request) {
         token_type: tokens.token_type,
         expires_in: tokens.expires_in,
       },
-      user: { sub, email, name, method: "passkey" },
+      user: { sub, email, name, picture, method: "passkey" },
+      claimedOrderIds,
     });
   } catch (e: unknown) {
     if (e instanceof Auth0ApiError) {

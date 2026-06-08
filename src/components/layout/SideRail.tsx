@@ -1,342 +1,215 @@
 "use client";
-import Image from "next/image";
-import {
-  Fingerprint,
-  Mail,
-  ShieldCheck,
-  ArrowDownRight,
-  Sparkles,
-  ShoppingBag,
-} from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
-import { formatCurrency } from "@/lib/utils";
-import type { Cart, Product } from "@/lib/types";
+import { useEffect, useRef, useState } from "react";
+import { Activity, ChevronRight, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useEventLog, type LogEvent } from "@/lib/eventlog";
 
-type SessionLite = {
-  email?: string;
-  method: "passkey" | "passwordless";
-};
+/**
+ * Right rail: live activity log of the current session. Each event records a
+ * structured kind (`session.start`, `agent.intent`, `cart.add`, etc.) plus a
+ * short detail string. Rows are click-to-expand so a viewer can inspect the
+ * full structured payload (`meta`) attached to the event.
+ */
+export function SideRail() {
+  const { events, clear } = useEventLog();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [stickToBottom, setStickToBottom] = useState(true);
 
-export function SideRail({
-  session,
-  lastProduct,
-  cart,
-  cartProducts,
-}: {
-  session: SessionLite | null;
-  lastProduct: Product | null;
-  cart: Cart | null;
-  cartProducts: Product[];
-}) {
-  const hasCart = cart && cart.items.length > 0;
+  // Auto-scroll to the latest entry as new events arrive, but only when the
+  // viewer is already at the bottom. If they've scrolled up to inspect older
+  // events, don't yank them back.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !stickToBottom) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [events.length, stickToBottom]);
+
+  function onScroll() {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setStickToBottom(distanceFromBottom < 40);
+  }
+
+  function toggle(id: string) {
+    setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
+  }
 
   return (
-    <aside className="hidden w-[340px] shrink-0 flex-col gap-5 border-l border-[color:var(--border)] bg-[color:var(--card)]/60 px-5 py-6 lg:flex overflow-y-auto scroll-slim">
-      {/* ---------- Live canvas ---------- */}
-      <section>
-        <div className="flex items-center justify-between">
+    <aside className="flex h-full flex-col border-l border-[color:var(--border)] bg-[color:var(--card)]/60">
+      <div className="flex items-center justify-between border-b border-[color:var(--border)] px-5 py-3">
+        <div className="flex items-center gap-2">
+          <Activity className="size-3.5 text-[color:var(--brand)]" />
           <div className="text-[11px] uppercase tracking-widest text-muted-foreground">
-            Live canvas
+            Session activity
           </div>
-          <span className="pill text-[10px]">Mirrors the chat</span>
-        </div>
-
-        {/* Focused product */}
-        <div className="mt-3">
-          <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5">
-            In focus
-          </div>
-          {lastProduct ? (
-            <FocusCard product={lastProduct} />
-          ) : (
-            <EmptyTile
-              icon={<Sparkles className="size-3.5" />}
-              text="Ask the agent for a category or a training style. The product you land on shows up here."
-            />
+          {events.length > 0 && (
+            <span className="ml-1 rounded-full bg-[color:var(--brand-tint)] px-1.5 py-0.5 text-[10px] font-medium text-[color:var(--brand-ink)]">
+              {events.length}
+            </span>
           )}
         </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={clear}
+          aria-label="Clear log"
+          disabled={events.length === 0}
+          className="h-7 w-7"
+        >
+          <Trash2 className="size-3.5" />
+        </Button>
+      </div>
 
-        {/* Cart summary */}
-        <div className="mt-4">
-          <div className="flex items-center justify-between mb-1.5">
-            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
-              Cart
-            </div>
-            {hasCart && (
-              <span className="pill text-[10px]">
-                {cart!.items.length} item{cart!.items.length === 1 ? "" : "s"}
-              </span>
-            )}
+      <div
+        ref={scrollRef}
+        onScroll={onScroll}
+        className="scroll-slim flex-1 overflow-y-auto px-2 py-2 font-mono text-[11px] leading-relaxed"
+      >
+        {events.length === 0 ? (
+          <div className="px-2 py-3 text-[11px] text-muted-foreground">
+            Waiting for activity. Send a message, sign in, or update the cart
+            and events will stream here.
           </div>
-          {hasCart ? (
-            <CartSummary cart={cart!} products={cartProducts} guest={!session} />
-          ) : (
-            <EmptyTile
-              icon={<ShoppingBag className="size-3.5" />}
-              text={
-                session
-                  ? "Empty. Pick a pair from the chat to start a cart."
-                  : "Empty. Add items as a guest, then verify inline when you're ready to check out."
-              }
-            />
-          )}
-        </div>
-      </section>
-
-      <Separator />
-
-      {/* ---------- Session trace ---------- */}
-      <section>
-        <div className="text-[11px] uppercase tracking-widest text-muted-foreground">
-          Session trace
-        </div>
-
-        <div className="mt-3">
-          {session ? (
-            <div className="card-editorial p-3.5">
-              <div className="flex items-center gap-2">
-                {session.method === "passkey" ? (
-                  <Fingerprint className="size-4 text-[color:var(--brand)]" />
-                ) : (
-                  <Mail className="size-4 text-[color:var(--brand)]" />
-                )}
-                <span className="text-[13px] font-medium">
-                  {session.method === "passkey" ? "Passkey" : "Email OTP"}
-                </span>
-                <Badge variant="success" className="ml-auto">
-                  Active
-                </Badge>
-              </div>
-              {session.email && (
-                <div className="mt-2 text-[12px] text-muted-foreground truncate">
-                  {session.email}
-                </div>
-              )}
-              <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
-                <Metric label="Token binding" value="DPoP-ready" />
-                <Metric label="Scopes" value="openid · email" />
-              </div>
-            </div>
-          ) : (
-            <div className="rounded-xl border border-dashed border-[color:var(--border)] bg-white/50 p-3.5">
-              <div className="text-[12px] text-muted-foreground leading-snug">
-                Browsing as guest. The agent verifies inline the moment an
-                action needs your account.
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="mt-4 space-y-2.5">
-          <Row
-            icon={<ShieldCheck className="size-3.5" />}
-            title="Zero redirect"
-            body="POST /passkey/challenge and /passwordless/start run inside the agent surface. No hosted login page."
-          />
-          <Row
-            icon={<ArrowDownRight className="size-3.5" />}
-            title="Scales across channels"
-            body="Reuse one tenant for every new agent surface. Each channel inherits the zero-redirect posture."
-          />
-        </div>
-      </section>
+        ) : (
+          <ul className="space-y-0.5">
+            {events.map((e) => (
+              <LogRow
+                key={e.id}
+                event={e}
+                expanded={!!expanded[e.id]}
+                onToggle={() => toggle(e.id)}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
     </aside>
   );
 }
 
-/* ---------- Focus product tile ---------- */
+function LogRow({
+  event,
+  expanded,
+  onToggle,
+}: {
+  event: LogEvent;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  const time = formatTime(event.ts);
+  const tone = toneFor(event.kind, event.ok);
+  const hasMeta = !!event.meta && Object.keys(event.meta).length > 0;
+  const expandable = hasMeta || (event.detail?.length ?? 0) > 32;
+  const simulated =
+    !!event.meta &&
+    typeof event.meta === "object" &&
+    (event.meta as Record<string, unknown>).simulated === true;
 
-function FocusCard({ product }: { product: Product }) {
   return (
-    <div className="card-editorial overflow-hidden">
-      <div
-        className="relative h-24 w-full overflow-hidden"
-        style={{
-          background: `linear-gradient(140deg, ${product.palette.from} 0%, ${product.palette.to} 100%)`,
-        }}
+    <li className="rounded">
+      <button
+        type="button"
+        onClick={expandable ? onToggle : undefined}
+        aria-expanded={expanded}
+        className={`grid w-full grid-cols-[12px_64px_minmax(0,140px)_1fr] items-baseline gap-2 px-2 py-1 text-left ${
+          expandable
+            ? "cursor-pointer hover:bg-[color:var(--accent)]/40"
+            : "cursor-default"
+        }`}
       >
-        <Image
-          src={product.imageUrl}
-          alt={product.name}
-          fill
-          sizes="320px"
-          className="object-cover"
+        <ChevronRight
+          className={`size-3 shrink-0 self-center text-muted-foreground transition-transform ${
+            expandable ? "" : "opacity-0"
+          } ${expanded ? "rotate-90" : ""}`}
         />
-      </div>
-      <div className="p-3">
-        <div className="flex items-baseline justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
-              {product.category}
-            </div>
-            <div className="font-display text-[13.5px] font-semibold tracking-tight truncate">
-              {product.name}
-            </div>
+        <span className="text-muted-foreground">{time}</span>
+        <span className={`truncate ${tone}`}>
+          {event.kind}
+          {simulated && (
+            <span
+              className="ml-1 rounded-sm border border-dashed border-current/40 px-1 py-px align-middle text-[9px] uppercase tracking-wider opacity-70"
+              title="Demo simulation: this call ran on the in-process mock instead of a configured tenant."
+            >
+              sim
+            </span>
+          )}
+        </span>
+        <span className="truncate text-foreground/80" title={event.detail}>
+          {event.detail ?? ""}
+        </span>
+      </button>
+      {expanded && expandable && (
+        <div className="ml-[20px] mr-2 mb-1 rounded border border-[color:var(--border)] bg-[color:var(--background)]/70 p-2">
+          <DetailPanel event={event} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+function DetailPanel({ event }: { event: LogEvent }) {
+  const meta = event.meta ?? {};
+  const metaEntries = Object.entries(meta);
+
+  return (
+    <div className="space-y-2 text-[10.5px]">
+      <DetailRow label="time" value={new Date(event.ts).toISOString()} />
+      <DetailRow label="kind" value={event.kind} />
+      {event.detail && <DetailRow label="detail" value={event.detail} />}
+      {event.ok !== undefined && (
+        <DetailRow label="ok" value={event.ok ? "true" : "false"} />
+      )}
+      {metaEntries.length > 0 && (
+        <div className="border-t border-[color:var(--border)] pt-2">
+          <div className="mb-1 text-[9.5px] uppercase tracking-wider text-muted-foreground">
+            meta
           </div>
-          <div className="text-[13px] font-semibold">
-            {formatCurrency(product.priceCents)}
-          </div>
+          <pre className="scroll-slim overflow-x-auto whitespace-pre-wrap break-all text-[10.5px] leading-snug text-foreground/80">
+            {prettyJson(meta)}
+          </pre>
         </div>
-        <div className="mt-2 flex items-center gap-1.5 text-[10.5px] text-muted-foreground">
-          <span>{product.specs.weight}</span>
-          <span className="opacity-40">•</span>
-          <span>{product.specs.drop}</span>
-          <span className="opacity-40">•</span>
-          <span>{product.specs.surface}</span>
-        </div>
-      </div>
+      )}
     </div>
   );
 }
 
-/* ---------- Cart summary (read-only mirror) ---------- */
-
-function CartSummary({
-  cart,
-  products,
-  guest,
-}: {
-  cart: Cart;
-  products: Product[];
-  guest?: boolean;
-}) {
+function DetailRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="card-editorial overflow-hidden">
-      <ul className="divide-y divide-[color:var(--border)]">
-        {cart.items.map((item, idx) => {
-          const p = products.find((pp) => pp.id === item.productId);
-          if (!p) return null;
-          return (
-            <li key={idx} className="flex items-center gap-2.5 px-3 py-2.5">
-              <div
-                className="relative h-8 w-11 shrink-0 overflow-hidden rounded"
-                style={{
-                  background: `linear-gradient(140deg, ${p.palette.from} 0%, ${p.palette.to} 100%)`,
-                }}
-              >
-                <Image
-                  src={p.imageUrl}
-                  alt={p.name}
-                  fill
-                  sizes="44px"
-                  className="object-cover"
-                />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="text-[12px] font-medium leading-tight truncate">
-                  {p.name}
-                </div>
-                <div className="text-[10.5px] text-muted-foreground">
-                  US {item.sizeUS} · Qty {item.qty}
-                </div>
-              </div>
-              <div className="text-[12px] font-semibold">
-                {formatCurrency(p.priceCents * item.qty)}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      <div className="border-t border-[color:var(--border)] px-3 py-2.5 space-y-0.5 text-[11.5px]">
-        <SumRow label="Subtotal" value={formatCurrency(cart.subtotalCents)} />
-        <SumRow
-          label="Shipping"
-          value={formatCurrency(cart.shippingCents)}
-          muted
-        />
-        <SumRow
-          label="Total"
-          value={formatCurrency(cart.totalCents)}
-          strong
-        />
-      </div>
-      <div className="border-t border-dashed border-[color:var(--border)] px-3 py-2 text-[10.5px] text-muted-foreground">
-        {guest
-          ? "Guest cart. Say \u201ccheckout\u201d in the chat and the agent will verify you inline before placing the order."
-          : "Say \u201ccheckout\u201d in the chat to place this order."}
-      </div>
+    <div className="grid grid-cols-[60px_1fr] gap-2">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="break-all text-foreground/85">{value}</span>
     </div>
   );
 }
 
-function SumRow({
-  label,
-  value,
-  muted,
-  strong,
-}: {
-  label: string;
-  value: string;
-  muted?: boolean;
-  strong?: boolean;
-}) {
-  return (
-    <div className="flex items-center justify-between">
-      <span className={muted ? "text-muted-foreground" : "text-foreground/80"}>
-        {label}
-      </span>
-      <span className={strong ? "font-semibold" : ""}>{value}</span>
-    </div>
-  );
+function prettyJson(v: unknown) {
+  try {
+    return JSON.stringify(v, null, 2);
+  } catch {
+    return String(v);
+  }
 }
 
-/* ---------- Empty tile ---------- */
-
-function EmptyTile({
-  icon,
-  text,
-}: {
-  icon: React.ReactNode;
-  text: string;
-}) {
-  return (
-    <div className="rounded-xl border border-dashed border-[color:var(--border)] bg-white/50 p-3">
-      <div className="flex items-start gap-2">
-        <div className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[color:var(--brand-tint)] text-[color:var(--brand-ink)]">
-          {icon}
-        </div>
-        <div className="text-[11.5px] leading-snug text-muted-foreground">
-          {text}
-        </div>
-      </div>
-    </div>
-  );
+function formatTime(ts: number) {
+  const d = new Date(ts);
+  const hh = d.getHours().toString().padStart(2, "0");
+  const mm = d.getMinutes().toString().padStart(2, "0");
+  const ss = d.getSeconds().toString().padStart(2, "0");
+  return `${hh}:${mm}:${ss}`;
 }
 
-/* ---------- Session trace atoms ---------- */
-
-function Row({
-  icon,
-  title,
-  body,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  body: string;
-}) {
-  return (
-    <div className="flex gap-2.5">
-      <div className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[color:var(--brand-tint)] text-[color:var(--brand-ink)]">
-        {icon}
-      </div>
-      <div>
-        <div className="text-[12.5px] font-medium leading-tight">{title}</div>
-        <div className="text-[11px] leading-snug text-muted-foreground mt-0.5">
-          {body}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-md bg-[color:var(--secondary)] px-2 py-1.5">
-      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
-        {label}
-      </div>
-      <div className="text-[11.5px] font-medium leading-tight">{value}</div>
-    </div>
-  );
+function toneFor(kind: string, ok?: boolean) {
+  if (ok === false) return "text-[color:var(--destructive)]";
+  if (kind.startsWith("session.")) return "text-[color:var(--brand)]";
+  if (kind.startsWith("passkey.") || kind.startsWith("otp.") || kind.startsWith("auth."))
+    return "text-emerald-600";
+  // Tool calls (Auth0 SDK / Management API / OpenFGA / commerce store writes)
+  // get their own tone so the demo viewer can scan the rail and pick out the
+  // server-side work the agent did during a turn.
+  if (kind.startsWith("tool.")) return "text-violet-600";
+  if (kind.startsWith("agent.")) return "text-foreground/90";
+  if (kind.startsWith("cart.") || kind.startsWith("order.")) return "text-amber-600";
+  return "text-foreground/80";
 }
